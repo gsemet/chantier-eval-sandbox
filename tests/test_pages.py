@@ -205,4 +205,6 @@ def test_the_stats_page_is_get_only(client):
 
 
 def test_the_stats_page_shows_the_version(client):
-    assert __version__ in client.get("/stats").text  # the footer
+    response = client.get("/stats")
+    assert response.status == 200
+    assert f"<footer>shelf {__version__}</footer>" in response.text
