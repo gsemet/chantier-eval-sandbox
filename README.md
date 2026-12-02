@@ -33,8 +33,11 @@ uv run --locked pytest -q           # the CI's command
 | POST | `/items/<id>/edit` | Changes the item's `title` and `url` from the form, validated as when adding (status and date added stay). On success: 303 to the item's page. On invalid input: 400, the edit page again with the error message and the values entered, nothing saved; 404 on an unknown item |
 | GET | `/static/style.css` | The stylesheet |
 | GET | `/healthz` | `{"status": "ok", "version": "<version>"}` as JSON |
+| GET | `/api/items` | All items as a JSON array in id order. Each item has `id`, `title`, `url` (`null` when it has none), `status` and `added`. Titles are given as entered, not HTML-escaped |
+| GET | `/api/items/<id>` | One item as a JSON object; 404 with `{"error": "not found"}` as JSON if the id is unknown |
 
-Any other path gets the 404 page. A known path with the wrong method gets 405 (with an `Allow` header).
+Any other path gets the 404 page, except an unknown `/api/items/<id>`, which gets the JSON 404 above.
+A known path with the wrong method gets 405 (with an `Allow` header).
 
 ## Data
 

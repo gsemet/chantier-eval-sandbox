@@ -7,7 +7,7 @@ from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from shelf import __version__, store, views
+from shelf import __version__, api, store, views
 from shelf.models import STATUSES, validate_new
 
 STATIC = Path(__file__).parent / "static"
@@ -15,6 +15,7 @@ ITEM = re.compile(r"^/items/(\d+)$")
 ITEM_STATUS = re.compile(r"^/items/(\d+)/status$")
 ITEM_DELETE = re.compile(r"^/items/(\d+)/delete$")
 ITEM_EDIT = re.compile(r"^/items/(\d+)/edit$")
+API_ITEM = re.compile(r"^/api/items/([^/]+)$")
 HTML = "text/html; charset=utf-8"
 
 
@@ -125,5 +126,25 @@ def app(environ, start_response):
             return _error(start_response, 405, [("Allow", "GET")])
         body = json.dumps({"status": "ok", "version": __version__})
         return _respond(start_response, 200, body, "application/json")
+
+    if path == "/api/items":
+        if method != "GET":
+            return _error(start_response, 405, [("Allow", "GET")])
+        return _respond(start_response, 200, api.items_body(store.load()), api.JSON)
+
+    match = API_ITEM.match(path)
+    if match:
+        if method != "GET":
+            return _error(start_response, 405, [("Allow", "GET")])
+        segment = match.group(1)
+        entry = None
+        if segment.isascii() and segment.isdigit():
+            try:
+                entry = store.get(int(segment))
+            except ValueError:  # more digits than Python's int-string limit
+                entry = None
+        if entry is None:
+            return _respond(start_response, 404, api.NOT_FOUND, api.JSON)
+        return _respond(start_response, 200, api.item_body(entry), api.JSON)
 
     return _error(start_response, 404)
