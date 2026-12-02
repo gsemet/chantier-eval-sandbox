@@ -31,6 +31,7 @@ uv run --locked pytest -q           # the CI's command
 | POST | `/items/<id>/delete` | Deletes the item. 303 to `/`; 404 page if unknown. A `GET` gets 405 |
 | GET | `/items/<id>/edit` | The edit page: a form with the item's current `title` and `url`; 404 page if unknown. The item's page links to it (`Edit`) |
 | POST | `/items/<id>/edit` | Changes the item's `title` and `url` from the form, validated as when adding (status and date added stay). On success: 303 to the item's page. On invalid input: 400, the edit page again with the error message and the values entered, nothing saved; 404 on an unknown item |
+| GET | `/stats` | The statistics page: a table with the number of items to read, reading and done, and the total |
 | GET | `/static/style.css` | The stylesheet |
 | GET | `/healthz` | `{"status": "ok", "version": "<version>"}` as JSON |
 | GET | `/api/items` | All items as a JSON array in id order. Each item has `id`, `title`, `url` (`null` when it has none), `status` and `added`. Titles are given as entered, not HTML-escaped |

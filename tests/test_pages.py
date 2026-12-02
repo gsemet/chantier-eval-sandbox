@@ -169,3 +169,40 @@ def test_healthz(client):
     response = client.get("/healthz")
     assert response.status == 200
     assert json.loads(response.text) == {"status": "ok", "version": __version__}
+
+
+def _rows(text):
+    return re.findall(r"<tr><th>(.*?)</th><td>(.*?)</td></tr>", text)
+
+
+def test_the_stats_page_on_an_empty_shelf(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert "<h1>Statistics</h1>" in response.text
+    assert '<table class="stats">' in response.text
+    assert _rows(response.text) == [("To read", "0"), ("Reading", "0"), ("Done", "0"), ("Total", "0")]
+
+
+def test_the_stats_page_counts_each_status(client):
+    for title in ("A", "B", "C", "D", "E"):
+        client.post("/items", {"title": title})
+    client.post("/items/2/status", {"status": "reading"})
+    client.post("/items/3/status", {"status": "done"})
+    client.post("/items/4/status", {"status": "done"})
+    assert _rows(client.get("/stats").text) == [("To read", "2"), ("Reading", "1"), ("Done", "2"), ("Total", "5")]
+
+
+def test_every_page_links_to_the_stats_page(client):
+    client.post("/items", {"title": "Dune"})
+    for path in ("/", "/items/1", "/nope", "/stats"):
+        assert '<a href="/stats">Statistics</a>' in client.get(path).text
+
+
+def test_the_stats_page_is_get_only(client):
+    response = client.post("/stats", {})
+    assert response.status == 405
+    assert response.headers["allow"] == "GET"
+
+
+def test_the_stats_page_shows_the_version(client):
+    assert __version__ in client.get("/stats").text  # the footer

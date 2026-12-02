@@ -88,6 +88,17 @@ def edit(entry: dict, error: str = "", values: dict | None = None) -> str:
     return page(f'Edit {entry["title"]}', body)
 
 
+STATUS_LABELS = {"to-read": "To read", "reading": "Reading", "done": "Done"}
+
+
+def stats(items: list[dict]) -> str:
+    counts = [(STATUS_LABELS[s], sum(1 for i in items if i["status"] == s)) for s in STATUSES]
+    counts.append(("Total", len(items)))
+    rows = "\n".join(f"<tr><th>{label}</th><td>{count}</td></tr>" for label, count in counts)
+    body = _template("stats.html").substitute(rows=rows)
+    return page("Statistics", body)
+
+
 def error(status: int, message: str) -> str:
     body = _template("error.html").substitute(status=status, message=escape(message))
     return page(f"{status} {message}", body)
