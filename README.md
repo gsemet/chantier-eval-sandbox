@@ -29,10 +29,12 @@ uv run --locked pytest -q           # the CI's command
 | GET | `/items/<id>` | The item's page; 404 page if unknown |
 | POST | `/items/<id>/status` | Sets `status` from the form. 303 to the item's page; 400 on an unknown status; 404 on an unknown item |
 | POST | `/items/<id>/delete` | Deletes the item. 303 to `/`; 404 page if unknown. A `GET` gets 405 |
+| GET | `/items/<id>/edit` | The edit page: a form with the item's current `title` and `url`; 404 page if unknown. The item's page links to it (`Edit`) |
+| POST | `/items/<id>/edit` | Changes the item's `title` and `url` from the form, validated as when adding (status and date added stay). On success: 303 to the item's page. On invalid input: 400, the edit page again with the error message and the values entered, nothing saved; 404 on an unknown item |
 | GET | `/static/style.css` | The stylesheet |
 | GET | `/healthz` | `{"status": "ok", "version": "<version>"}` as JSON |
 
-Any other path gets the 404 page. A known path with the wrong method gets 405.
+Any other path gets the 404 page. A known path with the wrong method gets 405 (with an `Allow` header).
 
 ## Data
 
