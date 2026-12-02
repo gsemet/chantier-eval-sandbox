@@ -1,4 +1,5 @@
 import json
+import re
 
 from shelf import __version__, store
 
@@ -79,6 +80,83 @@ def test_unknown_paths_get_404_and_wrong_methods_get_405(client):
 
 def test_a_query_string_is_not_part_of_the_path(client):
     assert client.get("/?status=done").status == 200
+
+
+def _three_items(client):
+    for title in ("Dune", "Emma", "Ulysses"):
+        client.post("/items", {"title": title})
+    client.post("/items/2/status", {"status": "reading"})
+    client.post("/items/3/status", {"status": "done"})
+
+
+def test_filtering_by_each_status_lists_only_those_items(client):
+    _three_items(client)
+    for status, shown, hidden in (
+        ("to-read", "Dune", ("Emma", "Ulysses")),
+        ("reading", "Emma", ("Dune", "Ulysses")),
+        ("done", "Ulysses", ("Dune", "Emma")),
+    ):
+        response = client.get(f"/?status={status}")
+        assert response.status == 200
+        assert shown in response.text
+        assert not any(title in response.text for title in hidden)
+
+
+def test_no_or_empty_status_lists_everything(client):
+    _three_items(client)
+    for path in ("/", "/?status="):
+        response = client.get(path)
+        assert response.status == 200
+        assert all(title in response.text for title in ("Dune", "Emma", "Ulysses"))
+
+
+def test_an_unknown_status_gets_400_with_the_escaped_value(client):
+    response = client.get("/?status=lost")
+    assert response.status == 400
+    assert "Unknown status: lost" in response.text
+    page = client.get("/?status=%3Cscript%3Ealert(1)%3C/script%3E")
+    assert page.status == 400
+    assert "<script>" not in page.text
+    assert "Unknown status: &lt;script&gt;alert(1)&lt;/script&gt;" in page.text
+
+
+def test_the_filters_nav_has_four_links_in_order(client):
+    page = client.get("/").text
+    start = page.index('<nav class="filters">')
+    assert start < page.index('<ul class="items">')
+    nav = page[start : page.index("</nav>", start)]
+    assert re.findall(r'<a href="([^"]*)"[^>]*>([^<]*)</a>', nav) == [
+        ("/", "All"),
+        ("/?status=to-read", "To read"),
+        ("/?status=reading", "Reading"),
+        ("/?status=done", "Done"),
+    ]
+
+
+def test_only_the_current_filter_link_has_aria_current(client):
+    for path, current in (
+        ("/", "/"),
+        ("/?status=", "/"),
+        ("/?status=to-read", "/?status=to-read"),
+        ("/?status=reading", "/?status=reading"),
+        ("/?status=done", "/?status=done"),
+    ):
+        page = client.get(path).text
+        nav = page[page.index('<nav class="filters">') : page.index("</nav>")]
+        assert nav.count('aria-current="page"') == 1
+        assert f'<a href="{current}" aria-current="page">' in nav
+
+
+def test_a_filter_that_matches_nothing_says_so(client):
+    client.post("/items", {"title": "Dune"})
+    page = client.get("/?status=done").text
+    assert "No items with this status." in page
+    assert "Dune" not in page
+    assert "Nothing on the shelf yet." not in page
+
+
+def test_the_filtered_list_only_answers_get(client):
+    assert client.post("/?status=done", {}).status == 405
 
 
 def test_the_stylesheet(client):
