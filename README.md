@@ -29,6 +29,8 @@ uv run --locked pytest -q           # the CI's command
 | GET | `/items/<id>` | The item's page; 404 page if unknown |
 | POST | `/items/<id>/status` | Sets `status` from the form. 303 to the item's page; 400 on an unknown status; 404 on an unknown item |
 | POST | `/items/<id>/delete` | Removes the item. 303 to `/`; 404 on an unknown item |
+| GET | `/api/items` | All the items as a JSON array, in id order. Each has `id`, `title` (as entered, not HTML-escaped), `url` (`null` when it has none), `status` and `added` (`YYYY-MM-DD`) |
+| GET | `/api/items/<id>` | That item as a JSON object; if unknown, 404 with `{"error": "not found"}` as JSON |
 | GET | `/static/style.css` | The stylesheet |
 | GET | `/healthz` | `{"status": "ok", "version": "<version>"}` as JSON |
 
