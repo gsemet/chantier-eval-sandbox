@@ -129,3 +129,104 @@ def test_an_empty_data_file_is_an_empty_shelf(client, shelf_data):
     assert store.load() == []
     _add(client, "First")
     assert [i["id"] for i in store.load()] == [1]
+
+
+# The edit routes.
+
+
+def _seed(client, title="A book", url="https://example.com"):
+    client.post("/items", {"title": title, "url": url})
+
+
+def test_the_edit_page_shows_the_form_with_the_current_values(client):
+    _seed(client)
+    response = client.get("/items/1/edit")
+    assert response.status == 200
+    assert '<form method="post" action="/items/1/edit">' in response.text
+    assert 'name="title" value="A book"' in response.text
+    assert 'name="url" value="https://example.com"' in response.text
+    assert "<script" not in response.text
+
+
+def test_the_edit_page_escapes_the_current_values(client):
+    _seed(client, title='<b>"x"</b>', url='https://example.com/?a="1"&b=<2>')
+    text = client.get("/items/1/edit").text
+    assert "<b>" not in text
+    assert 'value="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"' in text
+    assert 'value="https://example.com/?a=&quot;1&quot;&amp;b=&lt;2&gt;"' in text
+
+
+def test_the_edit_page_of_an_unknown_item_is_404(client):
+    assert client.get("/items/9/edit").status == 404
+
+
+def test_a_valid_edit_saves_trimmed_values_and_redirects(client):
+    _seed(client)
+    client.post("/items/1/status", {"status": "reading"})
+    before = store.get(1)
+    response = client.post("/items/1/edit", {"title": "  New title  ", "url": " https://new.example "})
+    assert response.status == 303
+    assert response.headers["location"] == "/items/1"
+    after = store.get(1)
+    assert after["title"] == "New title"
+    assert after["url"] == "https://new.example"
+    assert after["status"] == "reading"
+    assert after["added"] == before["added"]
+    assert after["id"] == 1
+
+
+def test_an_edit_with_an_empty_link_is_accepted(client):
+    _seed(client)
+    response = client.post("/items/1/edit", {"title": "A book", "url": ""})
+    assert response.status == 303
+    assert store.get(1)["url"] == ""
+
+
+@pytest.mark.parametrize(
+    "title, url, message",
+    [
+        ("", "https://example.com", "The title is required."),
+        ("   ", "", "The title is required."),
+        ("x" * 201, "", "at most 200"),
+        ("New title", "example.com", "must start with http"),
+    ],
+)
+def test_an_invalid_edit_is_400_with_the_message_and_saves_nothing(client, title, url, message):
+    _seed(client)
+    before = store.get(1)
+    response = client.post("/items/1/edit", {"title": title, "url": url})
+    assert response.status == 400
+    assert message in response.text
+    assert '<form method="post" action="/items/1/edit">' in response.text
+    assert f'name="title" value="{title.strip()}"' in response.text
+    assert f'name="url" value="{url}"' in response.text
+    assert store.get(1) == before
+
+
+def test_an_invalid_edit_escapes_the_values_entered(client):
+    _seed(client)
+    response = client.post("/items/1/edit", {"title": "<i>t</i>", "url": '"><script>'})
+    assert response.status == 400
+    assert "<script>" not in response.text
+    assert "<i>" not in response.text
+    assert 'value="&lt;i&gt;t&lt;/i&gt;"' in response.text
+
+
+def test_the_edit_of_an_unknown_item_is_404(client):
+    response = client.post("/items/9/edit", {"title": "A book", "url": ""})
+    assert response.status == 404
+    assert store.load() == []
+
+
+def test_the_item_page_links_to_the_edit_page(client):
+    _seed(client)
+    text = client.get("/items/1").text
+    assert '<a href="/items/1/edit">Edit</a>' in text
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE", "PATCH"])
+def test_the_edit_path_with_another_method_is_405(client, method):
+    _seed(client)
+    response = client._call(method, "/items/1/edit")
+    assert response.status == 405
+    assert response.headers["allow"] == "GET, POST"

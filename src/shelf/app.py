@@ -14,6 +14,7 @@ STATIC = Path(__file__).parent / "static"
 ITEM = re.compile(r"^/items/(\d+)$")
 ITEM_STATUS = re.compile(r"^/items/(\d+)/status$")
 ITEM_DELETE = re.compile(r"^/items/(\d+)/delete$")
+ITEM_EDIT = re.compile(r"^/items/(\d+)/edit$")
 HTML = "text/html; charset=utf-8"
 
 
@@ -92,6 +93,23 @@ def app(environ, start_response):
         if not store.delete(int(match.group(1))):
             return _error(start_response, 404)
         return _redirect(start_response, "/")
+
+    match = ITEM_EDIT.match(path)
+    if match:
+        if method not in ("GET", "POST"):
+            return _error(start_response, 405, [("Allow", "GET, POST")])
+        item_id = int(match.group(1))
+        entry = store.get(item_id)
+        if entry is None:
+            return _error(start_response, 404)
+        if method == "GET":
+            return _respond(start_response, 200, views.edit(entry))
+        form = _form(environ)
+        values, problem = validate_new(form.get("title", ""), form.get("url", ""))
+        if problem:
+            return _respond(start_response, 400, views.edit(entry, problem, values))
+        store.update(item_id, values["title"], values["url"])
+        return _redirect(start_response, f"/items/{item_id}")
 
     if path == "/static/style.css":
         if method != "GET":
