@@ -34,6 +34,7 @@ uv run --locked pytest -q           # the CI's command
 | GET | `/static/style.css` | The stylesheet |
 | GET | `/api/items` | All items as a JSON array in id order (`application/json; charset=utf-8`). Each item has `id` (integer), `title`, `url` (`null` when the item has none), `status` and `added` (`YYYY-MM-DD`); titles are given as entered, not HTML-escaped |
 | GET | `/api/items/<id>` | That item as a JSON object; any single segment that is not an existing id gets 404 with `{"error": "not found"}` as JSON |
+| GET | `/stats` | The statistics page: `<h1>Statistics</h1>` and a `table.stats` of four rows (To read, Reading, Done, Total), each a label and a count; an empty shelf shows four zeros. Any other method gets 405 with `Allow: GET` |
 | GET | `/healthz` | `{"status": "ok", "version": "<version>"}` as JSON |
 
 Any other path gets the 404 page. A known path with the wrong method gets 405.

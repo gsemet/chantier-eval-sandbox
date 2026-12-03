@@ -11,6 +11,20 @@ header a {
   text-decoration: none;
 }
 
+header {
+  display: flex;
+  gap: 1rem;
+}
+
+nav.site a {
+  text-decoration: none;
+}
+
+.stats th {
+  text-align: left;
+  padding-right: 2rem;
+}
+
 .items {
   padding-left: 1.2rem;
 }

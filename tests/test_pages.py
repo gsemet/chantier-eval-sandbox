@@ -167,3 +167,46 @@ def test_a_filter_that_matches_nothing_says_so(client):
 
 def test_the_filter_works_only_on_get(client):
     assert client.post("/?status=done", {}).status == 405
+
+
+def _stats_rows(page):
+    return re.findall(r"<tr><th>([^<]*)</th><td>([^<]*)</td></tr>", page)
+
+
+def test_stats_on_an_empty_shelf_shows_four_zeros(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert "<h1>Statistics</h1>" in response.text
+    assert '<table class="stats">' in response.text
+    assert _stats_rows(response.text) == [("To read", "0"), ("Reading", "0"), ("Done", "0"), ("Total", "0")]
+
+
+def test_stats_counts_each_status_and_the_total(client):
+    for title in ("A", "B", "C", "D", "E", "F"):
+        client.post("/items", {"title": title})
+    client.post("/items/3/status", {"status": "reading"})
+    for item_id in (4, 5, 6):
+        client.post(f"/items/{item_id}/status", {"status": "done"})
+    rows = _stats_rows(client.get("/stats").text)
+    assert rows == [("To read", "2"), ("Reading", "1"), ("Done", "3"), ("Total", "6")]
+
+
+def test_every_page_links_to_the_statistics(client):
+    client.post("/items", {"title": "Dune"})
+    for path in ("/", "/stats", "/items/1", "/nope"):
+        assert '<a href="/stats">Statistics</a>' in client.get(path).text, path
+
+
+def test_the_site_nav_is_not_the_filter_nav(client):
+    assert client.get("/stats").text.count('<nav class="filters">') == 0
+    assert client.get("/").text.count('<nav class="filters">') == 1
+
+
+def test_stats_works_only_on_get(client):
+    response = client.post("/stats", {})
+    assert response.status == 405
+    assert response.headers["allow"] == "GET"
+
+
+def test_the_stats_footer_shows_the_version(client):
+    assert f"<footer>shelf {__version__}</footer>" in client.get("/stats").text
