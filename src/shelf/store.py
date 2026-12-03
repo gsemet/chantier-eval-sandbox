@@ -13,31 +13,56 @@ def data_path() -> Path:
     return Path(os.environ.get("SHELF_DATA") or "shelf.json")
 
 
-def load() -> list[dict]:
+def _state() -> tuple[list[dict], int]:
+    """The items and the next id. An old file (a bare list) or no file still reads."""
     path = data_path()
-    if not path.exists():
-        return []
-    return json.loads(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8").strip() if path.exists() else ""
+    data = json.loads(text) if text else []
+    if isinstance(data, list):
+        items, next_id = data, 0
+    else:
+        items, next_id = data.get("items", []), int(data.get("next_id", 0))
+    return items, max(next_id, max((i["id"] for i in items), default=0) + 1)
 
 
-def save(items: list[dict]) -> None:
+def _write(items: list[dict], next_id: int) -> None:
     path = data_path()
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(items, indent=2) + "\n", encoding="utf-8")
+    state = {"next_id": next_id, "items": items}
+    temporary.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     os.replace(temporary, path)
 
 
+def load() -> list[dict]:
+    return _state()[0]
+
+
+def save(items: list[dict]) -> None:
+    """Write the items and keep the next id: it never goes down."""
+    _write(items, _state()[1])
+
+
 def add(title: str, url: str = "") -> dict:
-    items = load()
+    items, next_id = _state()
     item = {
-        "id": max((i["id"] for i in items), default=0) + 1,
+        "id": next_id,
         "title": title,
         "url": url,
         "status": DEFAULT_STATUS,
         "added": datetime.date.today().isoformat(),
     }
-    save([*items, item])
+    _write([*items, item], next_id + 1)
     return item
+
+
+def delete(item_id: int) -> bool:
+    """Remove an item; the next id stays, so the id is never given twice."""
+    items, next_id = _state()
+    kept = [i for i in items if i["id"] != item_id]
+    if len(kept) == len(items):
+        return False
+    _write(kept, next_id)
+    return True
 
 
 def get(item_id: int) -> dict | None:
