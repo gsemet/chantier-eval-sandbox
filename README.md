@@ -27,6 +27,8 @@ uv run --locked pytest -q           # the CI's command
 | GET | `/` | The list of items (title linked to its page, status, date added) and the add form. `?status=` (`to-read`, `reading` or `done`) lists only the items with that status; absent or empty: all; any other value: 400 |
 | POST | `/items` | Adds an item from the form (`title`, `url`). On success: 303 to `/`. On invalid input: 400, the list page again with the error message and the values entered |
 | GET | `/items/<id>` | The item's page; 404 page if unknown |
+| GET | `/items/<id>/edit` | The form to edit the item's title and link; 404 page if unknown |
+| POST | `/items/<id>/edit` | Saves `title` and `url` from the form, validated as when adding. On success: 303 to the item's page. On invalid input: 400, the edit page again with the error message and the values entered; 404 on an unknown item |
 | POST | `/items/<id>/status` | Sets `status` from the form. 303 to the item's page; 400 on an unknown status; 404 on an unknown item |
 | POST | `/items/<id>/delete` | Removes the item. 303 to `/`; 404 on an unknown item |
 | GET | `/api/items` | All the items as a JSON array, in id order. Each has `id`, `title` (as entered, not HTML-escaped), `url` (`null` when it has none), `status` and `added` (`YYYY-MM-DD`) |

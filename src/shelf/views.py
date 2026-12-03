@@ -67,6 +67,17 @@ def stats(items: list[dict]) -> str:
     return page("Statistics", body)
 
 
+def edit(item_id: int, values: dict, error: str = "") -> str:
+    message = f'<p class="error">{escape(error)}</p>' if error else ""
+    body = _template("edit.html").substitute(
+        id=item_id,
+        error=message,
+        title_value=escape(values.get("title", ""), quote=True),
+        url_value=escape(values.get("url", ""), quote=True),
+    )
+    return page("Edit item", body)
+
+
 def error(status: int, message: str) -> str:
     body = _template("error.html").substitute(status=status, message=escape(message))
     return page(f"{status} {message}", body)

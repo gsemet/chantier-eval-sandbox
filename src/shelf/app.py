@@ -14,6 +14,7 @@ STATIC = Path(__file__).parent / "static"
 ITEM = re.compile(r"^/items/(\d+)$")
 ITEM_STATUS = re.compile(r"^/items/(\d+)/status$")
 ITEM_DELETE = re.compile(r"^/items/(\d+)/delete$")
+ITEM_EDIT = re.compile(r"^/items/(\d+)/edit$")
 API_ITEM = re.compile(r"/api/items/([^/]+)")
 HTML = "text/html; charset=utf-8"
 
@@ -102,6 +103,24 @@ def app(environ, start_response):
         if not store.delete(int(match.group(1))):
             return _error(start_response, 404)
         return _redirect(start_response, "/")
+
+    match = ITEM_EDIT.match(path)
+    if match:
+        if method not in ("GET", "POST"):
+            return _error(start_response, 405, [("Allow", "GET, POST")])
+        item_id = int(match.group(1))
+        entry = store.get(item_id)
+        if entry is None:
+            return _error(start_response, 404)
+        if method == "GET":
+            return _respond(start_response, 200, views.edit(item_id, entry))
+        form = _form(environ)
+        entered = {"title": form.get("title", ""), "url": form.get("url", "")}
+        values, problem = validate_new(entered["title"], entered["url"])
+        if problem:
+            return _respond(start_response, 400, views.edit(item_id, entered, problem))
+        store.update(item_id, values["title"], values["url"])
+        return _redirect(start_response, f"/items/{item_id}")
 
     if path == "/api/items":
         if method != "GET":

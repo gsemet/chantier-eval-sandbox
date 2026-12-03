@@ -1,5 +1,6 @@
 import pytest
 
+from shelf import store
 from shelf.models import validate_new
 
 
@@ -73,3 +74,85 @@ def test_an_id_is_never_given_twice(client, deleted):
     client.post("/items", {"title": "Ulysses"})
     assert client.get("/items/3").status == 200
     assert client.get("/items/2").status == 404
+
+
+def _an_old_item_being_read() -> dict:
+    entry = {"id": 1, "title": "Dune", "url": "https://example.com/dune", "status": "reading", "added": "2020-01-02"}
+    store.save([entry], 2)
+    return entry
+
+
+def test_the_edit_page_holds_the_current_values(client):
+    _an_old_item_being_read()
+    response = client.get("/items/1/edit")
+    assert response.status == 200
+    assert '<form method="post" action="/items/1/edit">' in response.text
+    assert 'name="title" value="Dune"' in response.text
+    assert 'name="url" value="https://example.com/dune"' in response.text
+    assert "<script" not in response.text
+
+
+def test_the_edit_page_escapes_the_current_values(client):
+    store.add('"><script>alert(1)</script>', 'https://x.example/"><b>')
+    page = client.get("/items/1/edit").text
+    assert "<script>" not in page and "<b>" not in page
+    assert 'value="&quot;&gt;&lt;script&gt;' in page
+    assert 'value="https://x.example/&quot;&gt;&lt;b&gt;"' in page
+
+
+def test_editing_saves_the_trimmed_values_and_keeps_the_status_and_date(client):
+    entry = _an_old_item_being_read()
+    response = client.post("/items/1/edit", {"title": "  Emma  ", "url": " http://example.com/emma "})
+    assert (response.status, response.headers["location"]) == (303, "/items/1")
+    assert store.load() == [{**entry, "title": "Emma", "url": "http://example.com/emma"}]
+
+
+def test_editing_can_remove_the_link(client):
+    _an_old_item_being_read()
+    assert client.post("/items/1/edit", {"title": "x" * 200, "url": ""}).status == 303
+    assert (store.get(1)["title"], store.get(1)["url"]) == ("x" * 200, "")
+
+
+@pytest.mark.parametrize(
+    "title, url, message",
+    [
+        ("   ", "https://kept.example", "The title is required."),
+        ("x" * 201, "https://kept.example", "The title is at most 200 characters."),
+        ("Kept", "ftp://kept.example", "The link must start with http:// or https://."),
+    ],
+)
+def test_an_invalid_edit_gets_400_with_the_message_and_the_values(client, title, url, message):
+    entry = _an_old_item_being_read()
+    response = client.post("/items/1/edit", {"title": title, "url": url})
+    assert response.status == 400
+    assert message in response.text
+    assert '<form method="post" action="/items/1/edit">' in response.text
+    assert f'name="title" value="{title}"' in response.text
+    assert f'name="url" value="{url}"' in response.text
+    assert store.load() == [entry]
+
+
+def test_an_invalid_edit_escapes_the_values_entered(client):
+    _an_old_item_being_read()
+    page = client.post("/items/1/edit", {"title": '"><i>', "url": '"><b>'}).text
+    assert "<i>" not in page and "<b>" not in page
+    assert 'value="&quot;&gt;&lt;i&gt;"' in page and 'value="&quot;&gt;&lt;b&gt;"' in page
+
+
+def test_editing_an_unknown_item_gets_404(client):
+    entry = _an_old_item_being_read()
+    assert client.get("/items/9/edit").status == 404
+    assert client.post("/items/9/edit", {"title": "Emma", "url": ""}).status == 404
+    assert client.post("/items/9/edit", {"title": "", "url": ""}).status == 404
+    assert store.load() == [entry]
+
+
+def test_the_edit_path_with_a_wrong_method_gets_405(client):
+    _an_old_item_being_read()
+    response = client._call("PUT", "/items/1/edit")
+    assert (response.status, response.headers["allow"]) == (405, "GET, POST")
+
+
+def test_the_item_page_links_to_the_edit_page(client):
+    _an_old_item_being_read()
+    assert '<a href="/items/1/edit">Edit</a>' in client.get("/items/1").text
