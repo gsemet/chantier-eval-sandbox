@@ -158,6 +158,46 @@ def test_the_filtered_list_still_refuses_other_methods(client):
     assert (response.status, response.headers["allow"]) == (405, "GET")
 
 
+def _stats_rows(page):
+    table = page.split('<table class="stats">')[1].split("</table>")[0]
+    return re.findall(r"<tr>\s*<th>([^<]*)</th>\s*<td>([^<]*)</td>\s*</tr>", table)
+
+
+def test_the_statistics_page_counts_the_items_in_four_rows(client):
+    for number, status in enumerate(("to-read", "reading", "reading", "done", "done", "done"), start=1):
+        client.post("/items", {"title": f"Book {number}"})
+        store.set_status(number, status)
+    response = client.get("/stats")
+    assert response.status == 200
+    assert "<h1>Statistics</h1>" in response.text
+    assert _stats_rows(response.text) == [("To read", "1"), ("Reading", "2"), ("Done", "3"), ("Total", "6")]
+
+
+def test_the_statistics_of_an_empty_shelf_are_four_zeros(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert _stats_rows(response.text) == [("To read", "0"), ("Reading", "0"), ("Done", "0"), ("Total", "0")]
+
+
+@pytest.mark.parametrize("path", ["/", "/?status=done", "/?status=lost", "/items/1", "/stats", "/nope"])
+def test_the_navigation_of_every_page_links_to_the_statistics(client, path):
+    client.post("/items", {"title": "Dune"})
+    header = client.get(path).text.split("<header>")[1].split("</header>")[0]
+    nav = header.split("<nav>")[1].split("</nav>")[0]
+    assert '<a href="/stats">Statistics</a>' in nav
+
+
+def test_the_statistics_page_refuses_other_methods(client):
+    response = client.post("/stats", {})
+    assert (response.status, response.headers["allow"]) == (405, "GET")
+
+
+def test_the_statistics_page_shows_the_version_in_its_footer(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert f"<footer>shelf {__version__}</footer>" in response.text
+
+
 def test_the_stylesheet(client):
     response = client.get("/static/style.css")
     assert response.status == 200
