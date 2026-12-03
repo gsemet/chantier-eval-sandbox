@@ -61,6 +61,12 @@ def item(entry: dict) -> str:
     return page(entry["title"], body)
 
 
+def stats(items: list[dict]) -> str:
+    counts = {s.replace("-", "_"): sum(i["status"] == s for i in items) for s in STATUSES}
+    body = _template("stats.html").substitute(total=len(items), **counts)
+    return page("Statistics", body)
+
+
 def error(status: int, message: str) -> str:
     body = _template("error.html").substitute(status=status, message=escape(message))
     return page(f"{status} {message}", body)
