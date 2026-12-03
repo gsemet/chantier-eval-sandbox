@@ -7,7 +7,7 @@ from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from shelf import __version__, store, views
+from shelf import __version__, api, store, views
 from shelf.models import STATUSES, validate_new
 
 STATIC = Path(__file__).parent / "static"
@@ -127,5 +127,12 @@ def app(environ, start_response):
             return _error(start_response, 405, [("Allow", "GET")])
         body = json.dumps({"status": "ok", "version": __version__})
         return _respond(start_response, 200, body, "application/json")
+
+    answer = api.handle(method, path)
+    if answer is not None:
+        code, body, headers = answer
+        if code == 405:
+            return _error(start_response, 405, headers)
+        return _respond(start_response, code, body, api.JSON, headers)
 
     return _error(start_response, 404)
