@@ -1,4 +1,5 @@
 import json
+import re
 
 from shelf import __version__, store
 
@@ -91,3 +92,78 @@ def test_healthz(client):
     response = client.get("/healthz")
     assert response.status == 200
     assert json.loads(response.text) == {"status": "ok", "version": __version__}
+
+
+def _shelf(client):
+    client.post("/items", {"title": "Dune"})
+    client.post("/items", {"title": "Emma"})
+    client.post("/items", {"title": "Ulysses"})
+    client.post("/items/2/status", {"status": "reading"})
+    client.post("/items/3/status", {"status": "done"})
+
+
+def _titles(page):
+    return [t for t in ("Dune", "Emma", "Ulysses") if t in page.split("</nav>", 1)[1].split("<h2>", 1)[0]]
+
+
+def test_each_status_filter_lists_only_its_items(client):
+    _shelf(client)
+    for status, title in (("to-read", "Dune"), ("reading", "Emma"), ("done", "Ulysses")):
+        response = client.get(f"/?status={status}")
+        assert response.status == 200
+        assert _titles(response.text) == [title]
+
+
+def test_no_or_empty_status_lists_all_items(client):
+    _shelf(client)
+    assert _titles(client.get("/").text) == ["Dune", "Emma", "Ulysses"]
+    assert _titles(client.get("/?status=").text) == ["Dune", "Emma", "Ulysses"]
+
+
+def test_an_unknown_status_gets_400_with_the_escaped_message(client):
+    _shelf(client)
+    response = client.get("/?status=lost")
+    assert response.status == 400
+    assert "Unknown status: lost" in response.text
+    page = client.get("/?status=%3Cscript%3Ex%3C/script%3E")
+    assert page.status == 400
+    assert "<script>x" not in page.text
+    assert "Unknown status: &lt;script&gt;x&lt;/script&gt;" in page.text
+
+
+def test_the_filter_nav_has_four_links_in_order(client):
+    page = client.get("/").text
+    nav = page.split('<nav class="filters">', 1)[1].split("</nav>", 1)[0]
+    hrefs = re.findall(r'<a href="([^"]*)"', nav)
+    labels = re.findall(r">([^<]+)</a>", nav)
+    assert hrefs == ["/", "/?status=to-read", "/?status=reading", "/?status=done"]
+    assert labels == ["All", "To read", "Reading", "Done"]
+    assert page.index('<nav class="filters">') < page.index('<ul class="items">')
+
+
+def test_aria_current_is_on_exactly_the_current_link(client):
+    for path, current in (
+        ("/", "/"),
+        ("/?status=", "/"),
+        ("/?status=to-read", "/?status=to-read"),
+        ("/?status=reading", "/?status=reading"),
+        ("/?status=done", "/?status=done"),
+    ):
+        nav = client.get(path).text.split('<nav class="filters">', 1)[1].split("</nav>", 1)[0]
+        links = re.findall(r"<a [^>]*>", nav)
+        assert len(links) == 4
+        marked = [re.search(r'href="([^"]*)"', a).group(1) for a in links if 'aria-current="page"' in a]
+        assert marked == [current]
+
+
+def test_a_filter_that_matches_nothing_says_so(client):
+    client.post("/items", {"title": "Dune"})
+    response = client.get("/?status=done")
+    assert response.status == 200
+    assert "No items with this status." in response.text
+    assert "Nothing on the shelf yet." not in response.text
+    assert "No items with this status." not in client.get("/").text
+
+
+def test_the_filter_works_only_on_get(client):
+    assert client.post("/?status=done", {}).status == 405
