@@ -1,6 +1,10 @@
 import json
+import re
+
+import pytest
 
 from shelf import __version__, store
+from shelf.models import STATUSES
 
 
 def test_the_index_shows_an_empty_shelf_and_the_form(client):
@@ -79,6 +83,79 @@ def test_unknown_paths_get_404_and_wrong_methods_get_405(client):
 
 def test_a_query_string_is_not_part_of_the_path(client):
     assert client.get("/?status=done").status == 200
+
+
+def _one_item_per_status(client):
+    for number, (title, status) in enumerate(zip(("Emma", "Dune", "Ulysses"), STATUSES), start=1):
+        client.post("/items", {"title": title})
+        store.set_status(number, status)
+
+
+@pytest.mark.parametrize(
+    "path, shown",
+    [
+        ("/?status=to-read", {"Emma"}),
+        ("/?status=reading", {"Dune"}),
+        ("/?status=done", {"Ulysses"}),
+        ("/", {"Emma", "Dune", "Ulysses"}),
+        ("/?status=", {"Emma", "Dune", "Ulysses"}),
+    ],
+)
+def test_the_list_is_filtered_by_status(client, path, shown):
+    _one_item_per_status(client)
+    response = client.get(path)
+    assert response.status == 200
+    assert {t for t in ("Emma", "Dune", "Ulysses") if t in response.text} == shown
+
+
+def test_an_unknown_status_gets_400_with_the_value_escaped_once(client):
+    response = client.get("/?status=%3Ci%3E%26")
+    assert response.status == 400
+    assert "<p>Unknown status: &lt;i&gt;&amp;</p>" in response.text
+    assert "<i>" not in response.text and "&amp;lt;" not in response.text
+
+
+@pytest.mark.parametrize(
+    "path, current",
+    [
+        ("/", "/"),
+        ("/?status=", "/"),
+        ("/?status=to-read", "/?status=to-read"),
+        ("/?status=reading", "/?status=reading"),
+        ("/?status=done", "/?status=done"),
+    ],
+)
+def test_the_filter_links_above_the_list_mark_the_current_one(client, path, current):
+    page = client.get(path).text
+    assert page.index('<nav class="filters">') < page.index('<ul class="items">')
+    nav = page.split('<nav class="filters">')[1].split("</nav>")[0]
+    links = re.findall(r'<a href="([^"]*)"([^>]*)>([^<]*)</a>', nav)
+    assert [(href, label) for href, _, label in links] == [
+        ("/", "All"),
+        ("/?status=to-read", "To read"),
+        ("/?status=reading", "Reading"),
+        ("/?status=done", "Done"),
+    ]
+    assert {href: attributes for href, attributes, _ in links if attributes} == {current: ' aria-current="page"'}
+
+
+@pytest.mark.parametrize("titles", [[], ["Dune"]])
+def test_a_filter_that_matches_nothing_says_so(client, titles):
+    for title in titles:
+        client.post("/items", {"title": title})
+    page = client.get("/?status=done").text
+    assert "No items with this status." in page
+    assert "Nothing on the shelf yet." not in page
+
+
+def test_an_empty_shelf_with_no_filter_keeps_its_message(client):
+    page = client.get("/").text
+    assert "Nothing on the shelf yet." in page and "No items with this status." not in page
+
+
+def test_the_filtered_list_still_refuses_other_methods(client):
+    response = client.post("/?status=done", {})
+    assert (response.status, response.headers["allow"]) == (405, "GET")
 
 
 def test_the_stylesheet(client):
