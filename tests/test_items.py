@@ -76,6 +76,16 @@ def test_an_id_is_never_given_twice(client, deleted):
     assert client.get("/items/2").status == 404
 
 
+def test_an_edit_keeps_the_next_id(client):
+    client.post("/items", {"title": "Dune"})
+    client.post("/items", {"title": "Emma"})
+    client.post("/items/2/delete", {})
+    assert client.post("/items/1/edit", {"title": "Ubik", "url": ""}).status == 303
+    client.post("/items", {"title": "Ulysses"})
+    assert client.get("/items/3").status == 200
+    assert client.get("/items/2").status == 404
+
+
 def _an_old_item_being_read() -> dict:
     entry = {"id": 1, "title": "Dune", "url": "https://example.com/dune", "status": "reading", "added": "2020-01-02"}
     store.save([entry], 2)
