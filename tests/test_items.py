@@ -50,6 +50,16 @@ def test_an_id_is_never_given_twice(client, deleted):
     assert store.load()[-1]["id"] == 4
 
 
+def test_an_edit_keeps_the_deleted_ids_used(client):
+    for title in ("One", "Two"):
+        client.post("/items", {"title": title})
+    assert client.post("/items/2/edit", {"title": "Deux", "url": ""}).status == 303
+    assert client.post("/items/2/delete", {}).status == 303
+    assert client.post("/items/1/edit", {"title": "Un", "url": ""}).status == 303
+    client.post("/items", {"title": "Three"})
+    assert [(i["id"], i["title"]) for i in store.load()] == [(1, "Un"), (3, "Three")]
+
+
 def test_a_valid_item_is_trimmed():
     clean, error = validate_new("  A book  ", " https://example.com ")
     assert error is None
