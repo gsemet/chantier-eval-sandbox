@@ -35,7 +35,8 @@ def test_the_items_are_in_id_order(client):
         [
             {"id": i, "title": f"Book {i}", "url": "", "status": "to-read", "added": "2026-01-02"}
             for i in (3, 1, 2)
-        ]
+        ],
+        next_id=4,
     )
     assert [entry["id"] for entry in _get(client, "/api/items")] == [1, 2, 3]
 
