@@ -1,4 +1,7 @@
 import json
+import re
+
+import pytest
 
 from shelf import __version__, store
 
@@ -79,6 +82,89 @@ def test_unknown_paths_get_404_and_wrong_methods_get_405(client):
 
 def test_a_query_string_is_not_part_of_the_path(client):
     assert client.get("/?status=done").status == 200
+
+
+def _one_item_per_status(client):
+    for item_id, (title, status) in enumerate((("Dune", "to-read"), ("Emma", "reading"), ("Ulysses", "done")), 1):
+        client.post("/items", {"title": title})
+        client.post(f"/items/{item_id}/status", {"status": status})
+
+
+def _titles(page: str) -> list[str]:
+    return re.findall(r'<a href="/items/\d+">([^<]*)</a>', page)
+
+
+def _filter_nav(page: str) -> str:
+    return re.search(r'<nav class="filters">(.*?)</nav>', page, re.DOTALL).group(1)
+
+
+@pytest.mark.parametrize(("status", "title"), [("to-read", "Dune"), ("reading", "Emma"), ("done", "Ulysses")])
+def test_filtering_the_list_by_status(client, status, title):
+    _one_item_per_status(client)
+    response = client.get(f"/?status={status}")
+    assert response.status == 200
+    assert _titles(response.text) == [title]
+
+
+@pytest.mark.parametrize("path", ["/", "/?status="])
+def test_no_status_or_an_empty_one_lists_all_items(client, path):
+    _one_item_per_status(client)
+    response = client.get(path)
+    assert response.status == 200
+    assert _titles(response.text) == ["Dune", "Emma", "Ulysses"]
+
+
+def test_an_unknown_status_gets_400_with_the_message(client):
+    response = client.get("/?status=lost")
+    assert response.status == 400
+    assert "Unknown status: lost" in response.text
+
+
+def test_the_unknown_status_is_escaped(client):
+    response = client.get("/?status=%22%3E%3Cscript%3E")
+    assert response.status == 400
+    assert "Unknown status: &quot;&gt;&lt;script&gt;" in response.text
+    assert "<script>" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("path", "current"),
+    [
+        ("/", "All"),
+        ("/?status=", "All"),
+        ("/?status=to-read", "To read"),
+        ("/?status=reading", "Reading"),
+        ("/?status=done", "Done"),
+    ],
+)
+def test_the_filter_links_mark_only_the_current_filter(client, path, current):
+    page = client.get(path).text
+    assert page.index('<nav class="filters">') < page.index('<ul class="items">')
+    links = re.findall(r'<a href="([^"]*)"( aria-current="page")?>([^<]*)</a>', _filter_nav(page))
+    assert [(href, label) for href, _, label in links] == [
+        ("/", "All"),
+        ("/?status=to-read", "To read"),
+        ("/?status=reading", "Reading"),
+        ("/?status=done", "Done"),
+    ]
+    assert [label for _, mark, label in links if mark] == [current]
+    assert _filter_nav(page).count("aria-current") == 1
+
+
+@pytest.mark.parametrize("items", [[], ["Dune"]])
+def test_a_filter_that_matches_nothing_says_so(client, items):
+    for title in items:
+        client.post("/items", {"title": title})
+    response = client.get("/?status=done")
+    assert response.status == 200
+    assert "No items with this status." in response.text
+    assert "Nothing on the shelf yet." not in response.text
+    assert _titles(response.text) == []
+
+
+def test_a_filtered_path_with_the_wrong_method_gets_405(client):
+    response = client.post("/?status=done", {})
+    assert (response.status, response.headers["allow"]) == (405, "GET")
 
 
 def test_the_stylesheet(client):

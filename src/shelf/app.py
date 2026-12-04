@@ -40,8 +40,8 @@ def _redirect(start_response, location: str):
     return _respond(start_response, 303, "", headers=[("Location", location)])
 
 
-def _error(start_response, code: int, headers=()):
-    return _respond(start_response, code, views.error(code, HTTPStatus(code).phrase), headers=headers)
+def _error(start_response, code: int, headers=(), message: str = ""):
+    return _respond(start_response, code, views.error(code, message or HTTPStatus(code).phrase), headers=headers)
 
 
 def app(environ, start_response):
@@ -51,7 +51,10 @@ def app(environ, start_response):
     if path == "/":
         if method != "GET":
             return _error(start_response, 405, [("Allow", "GET")])
-        return _respond(start_response, 200, views.index(store.load()))
+        status = parse_qs(environ.get("QUERY_STRING", "")).get("status", [""])[0]
+        if status and status not in STATUSES:
+            return _error(start_response, 400, message=f"Unknown status: {status}")
+        return _respond(start_response, 200, views.index(store.load(), status=status))
 
     if path == "/items":
         if method != "POST":
