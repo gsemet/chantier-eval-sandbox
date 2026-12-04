@@ -164,6 +164,42 @@ def test_a_filtered_list_with_the_wrong_method_gets_405(client, path):
     assert client.post(path, {}).status == 405
 
 
+def _stats_rows(page):
+    table = page.split('<table class="stats">')[1].split("</table>")[0]
+    return re.findall(r"<tr>\s*<th>(.*?)</th>\s*<td>(.*?)</td>\s*</tr>", table)
+
+
+def test_the_statistics_page_of_an_empty_shelf_shows_four_zeros(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert "<h1>Statistics</h1>" in response.text
+    assert _stats_rows(response.text) == [("To read", "0"), ("Reading", "0"), ("Done", "0"), ("Total", "0")]
+
+
+def test_the_statistics_page_counts_the_items_by_status(client):
+    for number in range(1, 7):
+        client.post("/items", {"title": f"Book {number}"})
+    for item_id, status in ((4, "reading"), (5, "done"), (6, "done")):
+        client.post(f"/items/{item_id}/status", {"status": status})
+    rows = _stats_rows(client.get("/stats").text)
+    assert rows == [("To read", "3"), ("Reading", "1"), ("Done", "2"), ("Total", "6")]
+
+
+def test_every_page_links_to_the_statistics(client):
+    client.post("/items", {"title": "Dune"})
+    for path in ("/", "/items/1", "/stats", "/nope"):
+        assert '<a href="/stats">Statistics</a>' in client.get(path).text
+
+
+def test_the_statistics_page_refuses_post(client):
+    response = client.post("/stats", {})
+    assert (response.status, response.headers["allow"]) == (405, "GET")
+
+
+def test_the_statistics_page_shows_the_version_in_its_footer(client):
+    assert f"<footer>shelf {__version__}</footer>" in client.get("/stats").text
+
+
 def test_the_stylesheet(client):
     response = client.get("/static/style.css")
     assert response.status == 200

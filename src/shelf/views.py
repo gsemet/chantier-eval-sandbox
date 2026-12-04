@@ -1,6 +1,7 @@
 """Renders the hand-written templates. Every value is escaped here, once."""
 from __future__ import annotations
 
+from collections import Counter
 from html import escape
 from pathlib import Path
 from string import Template
@@ -42,6 +43,17 @@ def index(items: list[dict], error: str = "", values: dict | None = None, status
         **current,
     )
     return page("shelf", body)
+
+
+def stats(items: list[dict]) -> str:
+    counts = Counter(i["status"] for i in items)
+    body = _template("stats.html").substitute(
+        to_read=counts["to-read"],
+        reading=counts["reading"],
+        done=counts["done"],
+        total=len(items),
+    )
+    return page("Statistics", body)
 
 
 def item(entry: dict) -> str:
