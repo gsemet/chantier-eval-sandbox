@@ -52,6 +52,14 @@ def index(items: list[dict], error: str = "", values: dict | None = None, status
     return page("shelf", body)
 
 
+def stats(items: list[dict]) -> str:
+    """The statistics page: the count of items per status, then the total."""
+    counts = [(label, sum(i["status"] == status for i in items)) for status, label in FILTERS if status]
+    counts.append(("Total", len(items)))
+    rows = "\n".join(f"<tr><th>{label}</th><td>{count}</td></tr>" for label, count in counts)
+    return page("Statistics", _template("stats.html").substitute(rows=rows))
+
+
 def item(entry: dict) -> str:
     url = entry.get("url") or ""
     link = f'<p><a href="{escape(url, quote=True)}">{escape(url)}</a></p>' if url else ""

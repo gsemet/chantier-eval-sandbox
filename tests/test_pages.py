@@ -167,6 +167,46 @@ def test_a_filtered_path_with_the_wrong_method_gets_405(client):
     assert (response.status, response.headers["allow"]) == (405, "GET")
 
 
+def _stats(page: str) -> list[tuple[str, str]]:
+    table = re.search(r'<table class="stats">(.*?)</table>', page, re.DOTALL).group(1)
+    return re.findall(r"<tr><th>([^<]*)</th><td>([^<]*)</td></tr>", table)
+
+
+def test_the_statistics_page_counts_the_items_per_status(client):
+    statuses = ("to-read", "to-read", "to-read", "reading", "reading", "done")
+    for item_id, status in enumerate(statuses, 1):
+        client.post("/items", {"title": f"Book {item_id}"})
+        client.post(f"/items/{item_id}/status", {"status": status})
+    response = client.get("/stats")
+    assert response.status == 200
+    assert "<h1>Statistics</h1>" in response.text
+    assert _stats(response.text) == [("To read", "3"), ("Reading", "2"), ("Done", "1"), ("Total", "6")]
+
+
+def test_the_statistics_of_an_empty_shelf_are_four_zeros(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert _stats(response.text) == [("To read", "0"), ("Reading", "0"), ("Done", "0"), ("Total", "0")]
+
+
+@pytest.mark.parametrize("path", ["/", "/?status=done", "/?status=lost", "/items/1", "/stats", "/nope"])
+def test_the_navigation_of_every_page_links_to_the_statistics(client, path):
+    client.post("/items", {"title": "Dune"})
+    header = re.search(r"<header>(.*?)</header>", client.get(path).text, re.DOTALL).group(1)
+    assert '<a href="/stats">Statistics</a>' in header
+
+
+def test_posting_to_the_statistics_page_gets_405(client):
+    response = client.post("/stats", {})
+    assert (response.status, response.headers["allow"]) == (405, "GET")
+
+
+def test_the_statistics_page_shows_the_version_in_its_footer(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert f"<footer>shelf {__version__}</footer>" in response.text
+
+
 def test_the_stylesheet(client):
     response = client.get("/static/style.css")
     assert response.status == 200
