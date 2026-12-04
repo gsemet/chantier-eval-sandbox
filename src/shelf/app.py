@@ -7,7 +7,7 @@ from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from shelf import __version__, store, views
+from shelf import __version__, api, store, views
 from shelf.models import STATUSES, validate_item
 
 STATIC = Path(__file__).parent / "static"
@@ -15,7 +15,9 @@ ITEM = re.compile(r"^/items/(\d+)$")
 ITEM_STATUS = re.compile(r"^/items/(\d+)/status$")
 ITEM_DELETE = re.compile(r"^/items/(\d+)/delete$")
 ITEM_EDIT = re.compile(r"^/items/(\d+)/edit$")
+API_ITEM = re.compile(r"^/api/items/(\d+)$")
 HTML = "text/html; charset=utf-8"
+JSON = "application/json; charset=utf-8"
 
 
 def _phrase(code: int) -> str:
@@ -115,6 +117,20 @@ def app(environ, start_response):
             return _respond(start_response, 400, views.edit(entry, problem, entered))
         store.update(item_id, values["title"], values["url"])
         return _redirect(start_response, f"/items/{item_id}")
+
+    if path == "/api/items":
+        if method != "GET":
+            return _error(start_response, 405, [("Allow", "GET")])
+        return _respond(start_response, 200, api.items(store.load()), JSON)
+
+    match = API_ITEM.match(path)
+    if match:
+        if method != "GET":
+            return _error(start_response, 405, [("Allow", "GET")])
+        entry = store.get(int(match.group(1)))
+        if entry is None:
+            return _respond(start_response, 404, api.not_found(), JSON)
+        return _respond(start_response, 200, api.item(entry), JSON)
 
     if path == "/static/style.css":
         if method != "GET":
