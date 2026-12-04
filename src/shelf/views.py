@@ -19,20 +19,27 @@ def page(title: str, body: str) -> str:
     return _template("base.html").substitute(title=escape(title), body=body, version=escape(__version__))
 
 
-def index(items: list[dict], error: str = "", values: dict | None = None) -> str:
+def index(items: list[dict], error: str = "", values: dict | None = None, status: str = "") -> str:
+    """The list page. `items` are already filtered by `status` ("" is no filter)."""
     values = values or {}
+    empty = "No items with this status." if status else "Nothing on the shelf yet."
+    current = {
+        f"current_{(s or 'all').replace('-', '_')}": ' aria-current="page"' if s == status else ""
+        for s in ("", *STATUSES)
+    }
     rows = "\n".join(
         f'<li><a href="/items/{i["id"]}">{escape(i["title"])}</a> '
         f'<span class="status">{escape(i["status"])}</span> '
         f'<span class="added">{escape(i["added"])}</span></li>'
         for i in items
-    ) or '<li class="empty">Nothing on the shelf yet.</li>'
+    ) or f'<li class="empty">{empty}</li>'
     message = f'<p class="error">{escape(error)}</p>' if error else ""
     body = _template("index.html").substitute(
         rows=rows,
         error=message,
         title_value=escape(values.get("title", ""), quote=True),
         url_value=escape(values.get("url", ""), quote=True),
+        **current,
     )
     return page("shelf", body)
 
