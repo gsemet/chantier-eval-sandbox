@@ -4,6 +4,52 @@ from shelf import store
 from shelf.models import validate_new
 
 
+def test_the_item_page_has_a_delete_form(client):
+    item = store.add("A book")
+    page = client.get(f"/items/{item['id']}").text
+    form = page.split(f'<form method="post" action="/items/{item["id"]}/delete">')[1].split("</form>")[0]
+    assert '<button type="submit">Delete</button>' in form
+
+
+def test_deleting_an_item_redirects_to_the_list_and_keeps_the_others(client):
+    gone = store.add("Gone book")
+    kept = store.add("Kept book")
+    response = client.post(f"/items/{gone['id']}/delete", {})
+    assert response.status == 303
+    assert response.headers["location"] == "/"
+    listing = client.get("/").text
+    assert "Gone book" not in listing and f'href="/items/{gone["id"]}"' not in listing
+    assert "Kept book" in listing
+    assert client.get(f"/items/{gone['id']}").status == 404
+    assert client.get(f"/items/{kept['id']}").status == 200
+
+
+def test_deleting_an_unknown_item_is_the_404_page(client):
+    kept = store.add("Kept book")
+    response = client.post("/items/99/delete", {})
+    assert response.status == 404
+    assert "404 Not Found" in response.text
+    assert store.load() == [kept]
+
+
+def test_get_on_the_delete_path_is_405_and_deletes_nothing(client):
+    item = store.add("A book")
+    response = client.get(f"/items/{item['id']}/delete")
+    assert response.status == 405
+    assert response.headers["allow"] == "POST"
+    assert store.load() == [item]
+
+
+@pytest.mark.parametrize("deleted", [[1], [3], [3, 2, 1]], ids=["lowest", "highest", "all"])
+def test_an_id_is_never_given_twice(client, deleted):
+    for title in ("One", "Two", "Three"):
+        client.post("/items", {"title": title})
+    for item_id in deleted:
+        assert client.post(f"/items/{item_id}/delete", {}).status == 303
+    client.post("/items", {"title": "Four"})
+    assert store.load()[-1]["id"] == 4
+
+
 def test_a_valid_item_is_trimmed():
     clean, error = validate_new("  A book  ", " https://example.com ")
     assert error is None
