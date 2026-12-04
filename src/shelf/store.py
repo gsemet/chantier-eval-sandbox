@@ -28,15 +28,17 @@ def _read() -> dict:
     return data
 
 
-def _write(data: dict) -> None:
+def load() -> list[dict]:
+    return _read()["items"]
+
+
+def save(items: list[dict]) -> None:
+    """Write the items. The next id never goes down: the id of a removed item stays used."""
+    data = {"next_id": max(_read()["next_id"], _next_after(items)), "items": items}
     path = data_path()
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     os.replace(temporary, path)
-
-
-def load() -> list[dict]:
-    return _read()["items"]
 
 
 def add(title: str, url: str = "") -> dict:
@@ -48,7 +50,7 @@ def add(title: str, url: str = "") -> dict:
         "status": DEFAULT_STATUS,
         "added": datetime.date.today().isoformat(),
     }
-    _write({"next_id": item["id"] + 1, "items": [*data["items"], item]})
+    save([*data["items"], item])
     return item
 
 
@@ -68,20 +70,20 @@ def edit(item_id: int, title: str, url: str) -> dict | None:
 
 
 def set_status(item_id: int, status: str) -> dict | None:
-    data = _read()
-    item = next((i for i in data["items"] if i["id"] == item_id), None)
+    items = load()
+    item = next((i for i in items if i["id"] == item_id), None)
     if item is None:
         return None
     item["status"] = status
-    _write(data)
+    save(items)
     return item
 
 
 def delete(item_id: int) -> bool:
     """Remove the item; False when there is none. Its id stays used."""
-    data = _read()
-    kept = [i for i in data["items"] if i["id"] != item_id]
-    if len(kept) == len(data["items"]):
+    items = load()
+    kept = [i for i in items if i["id"] != item_id]
+    if len(kept) == len(items):
         return False
-    _write({"next_id": data["next_id"], "items": kept})
+    save(kept)
     return True
