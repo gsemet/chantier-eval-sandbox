@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -136,6 +137,43 @@ def test_a_filter_that_matches_nothing_says_so(client):
 def test_a_wrong_method_on_the_filtered_list_gets_405(client):
     assert client.post("/?status=done", {}).status == 405
     assert client.post("/?status=lost", {}).status == 405
+
+
+def _stats_rows(page):
+    table = page.split('<table class="stats">')[1].split("</table>")[0]
+    return re.findall(r"<tr><th>(.*?)</th><td>(.*?)</td></tr>", table)
+
+
+def test_the_statistics_page_counts_the_items_by_status(client):
+    for item_id, status in enumerate(("to-read", "to-read", "to-read", "reading", "reading", "done"), 1):
+        client.post("/items", {"title": f"Book {item_id}"})
+        client.post(f"/items/{item_id}/status", {"status": status})
+    response = client.get("/stats")
+    assert response.status == 200
+    assert "<h1>Statistics</h1>" in response.text
+    assert _stats_rows(response.text) == [("To read", "3"), ("Reading", "2"), ("Done", "1"), ("Total", "6")]
+
+
+def test_the_statistics_of_an_empty_shelf_are_four_zeros(client):
+    page = client.get("/stats").text
+    assert _stats_rows(page) == [("To read", "0"), ("Reading", "0"), ("Done", "0"), ("Total", "0")]
+
+
+@pytest.mark.parametrize("path", ["/", "/items/1", "/stats", "/nope", "/?status=lost"])
+def test_every_page_links_to_the_statistics(client, path):
+    client.post("/items", {"title": "Dune"})
+    assert '<a href="/stats">Statistics</a>' in client.get(path).text
+
+
+def test_the_statistics_page_shows_the_version_in_its_footer(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert f"<footer>shelf {__version__}</footer>" in response.text
+
+
+def test_a_post_to_the_statistics_gets_405(client):
+    response = client.post("/stats", {})
+    assert (response.status, response.headers["allow"]) == (405, "GET")
 
 
 def test_the_stylesheet(client):
