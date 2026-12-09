@@ -1,15 +1,15 @@
 import datetime
 import json
 
-from shelf import store
-
 JSON = "application/json; charset=utf-8"
 
 
-def test_all_items_as_a_json_array_in_id_order(client):
+def test_all_items_as_a_json_array_in_id_order(client, shelf_data):
     client.post("/items", {"title": "Dune", "url": "https://example.com/dune"})
     client.post("/items", {"title": "Emma"})
-    store.save(list(reversed(store.load())))
+    data = json.loads(shelf_data.read_text(encoding="utf-8"))
+    data["items"].reverse()
+    shelf_data.write_text(json.dumps(data), encoding="utf-8")
     response = client.get("/api/items")
     assert response.status == 200
     assert response.headers["content-type"] == JSON
@@ -38,6 +38,14 @@ def test_an_unknown_item_gets_404_as_json(client):
     response = client.get("/api/items/99")
     assert response.status == 404
     assert response.headers["content-type"] == JSON
+    assert json.loads(response.text) == {"error": "not found"}
+
+
+def test_a_deleted_item_gets_404_as_json(client):
+    client.post("/items", {"title": "Dune"})
+    client.post("/items/1/delete", {})
+    response = client.get("/api/items/1")
+    assert response.status == 404
     assert json.loads(response.text) == {"error": "not found"}
 
 
