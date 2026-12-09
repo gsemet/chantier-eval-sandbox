@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from shelf import __version__, store
 
 
@@ -79,6 +81,61 @@ def test_unknown_paths_get_404_and_wrong_methods_get_405(client):
 
 def test_a_query_string_is_not_part_of_the_path(client):
     assert client.get("/?status=done").status == 200
+
+
+def _one_item_per_status(client):
+    for item_id, (title, status) in enumerate((("Dune", "to-read"), ("Emma", "reading"), ("Ulysses", "done")), 1):
+        client.post("/items", {"title": title})
+        client.post(f"/items/{item_id}/status", {"status": status})
+
+
+@pytest.mark.parametrize(("status", "title"), [("to-read", "Dune"), ("reading", "Emma"), ("done", "Ulysses")])
+def test_the_list_filtered_by_status(client, status, title):
+    _one_item_per_status(client)
+    response = client.get(f"/?status={status}")
+    assert response.status == 200
+    assert [t for t in ("Dune", "Emma", "Ulysses") if t in response.text] == [title]
+
+
+@pytest.mark.parametrize("path", ["/", "/?status="])
+def test_no_status_or_an_empty_one_lists_all_items(client, path):
+    _one_item_per_status(client)
+    response = client.get(path)
+    assert response.status == 200
+    assert all(t in response.text for t in ("Dune", "Emma", "Ulysses"))
+
+
+def test_an_unknown_status_gets_400_with_the_value_escaped(client):
+    response = client.get("/?status=%3Cb%3E")
+    assert response.status == 400
+    assert "Unknown status: &lt;b&gt;" in response.text
+    assert "<b>" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("path", "current"),
+    [("/", "All"), ("/?status=to-read", "To read"), ("/?status=reading", "Reading"), ("/?status=done", "Done")],
+)
+def test_the_filter_links_mark_the_current_one(client, path, current):
+    page = client.get(path).text
+    assert page.index('<nav class="filters">') < page.index('<ul class="items">')
+    nav = page.split('<nav class="filters">')[1].split("</nav>")[0]
+    links = (("/", "All"), ("/?status=to-read", "To read"), ("/?status=reading", "Reading"), ("/?status=done", "Done"))
+    mark = ' aria-current="page"'
+    expected = [f'<a href="{href}"{mark if label == current else ""}>{label}</a>' for href, label in links]
+    assert [line.strip() for line in nav.strip().splitlines()] == expected
+
+
+def test_a_filter_that_matches_nothing_says_so(client):
+    client.post("/items", {"title": "Dune"})
+    page = client.get("/?status=done").text
+    assert "No items with this status." in page
+    assert "Nothing on the shelf yet." not in page and "Dune" not in page
+
+
+def test_a_wrong_method_on_the_filtered_list_gets_405(client):
+    assert client.post("/?status=done", {}).status == 405
+    assert client.post("/?status=lost", {}).status == 405
 
 
 def test_the_stylesheet(client):

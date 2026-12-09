@@ -24,7 +24,7 @@ uv run --locked pytest -q           # the CI's command
 
 | Method | Path | Does |
 | --- | --- | --- |
-| GET | `/` | The list of items (title linked to its page, status, date added) and the add form |
+| GET | `/` | The list of items (title linked to its page, status, date added), the filter links and the add form. With `?status=` `to-read`, `reading` or `done`: only the items with that status; absent or empty: all items; any other value: 400 |
 | POST | `/items` | Adds an item from the form (`title`, `url`). On success: 303 to `/`. On invalid input: 400, the list page again with the error message and the values entered |
 | GET | `/items/<id>` | The item's page; 404 page if unknown |
 | POST | `/items/<id>/status` | Sets `status` from the form. 303 to the item's page; 400 on an unknown status; 404 on an unknown item |

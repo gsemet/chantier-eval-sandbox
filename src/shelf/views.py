@@ -9,6 +9,7 @@ from shelf import __version__
 from shelf.models import STATUSES
 
 TEMPLATES = Path(__file__).parent / "templates"
+FILTERS = (("", "All"), ("to-read", "To read"), ("reading", "Reading"), ("done", "Done"))
 
 
 def _template(name: str) -> Template:
@@ -19,16 +20,29 @@ def page(title: str, body: str) -> str:
     return _template("base.html").substitute(title=escape(title), body=body, version=escape(__version__))
 
 
-def index(items: list[dict], error: str = "", values: dict | None = None) -> str:
+def _filters(current: str) -> str:
+    links = []
+    for status, label in FILTERS:
+        href = f"/?status={status}" if status else "/"
+        mark = ' aria-current="page"' if status == current else ""
+        links.append(f'      <a href="{href}"{mark}>{label}</a>')
+    return "\n".join(links)
+
+
+def index(items: list[dict], error: str = "", values: dict | None = None, status: str = "") -> str:
     values = values or {}
+    if status:
+        items = [i for i in items if i["status"] == status]
+    empty = "No items with this status." if status else "Nothing on the shelf yet."
     rows = "\n".join(
         f'<li><a href="/items/{i["id"]}">{escape(i["title"])}</a> '
         f'<span class="status">{escape(i["status"])}</span> '
         f'<span class="added">{escape(i["added"])}</span></li>'
         for i in items
-    ) or '<li class="empty">Nothing on the shelf yet.</li>'
+    ) or f'<li class="empty">{empty}</li>'
     message = f'<p class="error">{escape(error)}</p>' if error else ""
     body = _template("index.html").substitute(
+        filters=_filters(status),
         rows=rows,
         error=message,
         title_value=escape(values.get("title", ""), quote=True),
