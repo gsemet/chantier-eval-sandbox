@@ -13,30 +13,38 @@ def data_path() -> Path:
     return Path(os.environ.get("SHELF_DATA") or "shelf.json")
 
 
-def load() -> list[dict]:
+def _read() -> dict:
+    """The data file's content: the next id to give and the items."""
     path = data_path()
     if not path.exists():
-        return []
-    return json.loads(path.read_text(encoding="utf-8"))
+        return {"next_id": 1, "items": []}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, list):  # 0.1.0 wrote the items alone, and had no delete
+        return {"next_id": max((i["id"] for i in data), default=0) + 1, "items": data}
+    return data
 
 
-def save(items: list[dict]) -> None:
+def _write(data: dict) -> None:
     path = data_path()
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(items, indent=2) + "\n", encoding="utf-8")
+    temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     os.replace(temporary, path)
 
 
+def load() -> list[dict]:
+    return _read()["items"]
+
+
 def add(title: str, url: str = "") -> dict:
-    items = load()
+    data = _read()
     item = {
-        "id": max((i["id"] for i in items), default=0) + 1,
+        "id": data["next_id"],
         "title": title,
         "url": url,
         "status": DEFAULT_STATUS,
         "added": datetime.date.today().isoformat(),
     }
-    save([*items, item])
+    _write({"next_id": item["id"] + 1, "items": [*data["items"], item]})
     return item
 
 
@@ -45,10 +53,20 @@ def get(item_id: int) -> dict | None:
 
 
 def set_status(item_id: int, status: str) -> dict | None:
-    items = load()
-    item = next((i for i in items if i["id"] == item_id), None)
+    data = _read()
+    item = next((i for i in data["items"] if i["id"] == item_id), None)
     if item is None:
         return None
     item["status"] = status
-    save(items)
+    _write(data)
     return item
+
+
+def delete(item_id: int) -> bool:
+    """Remove the item; False when there is none. Its id is not given again."""
+    data = _read()
+    kept = [i for i in data["items"] if i["id"] != item_id]
+    if len(kept) == len(data["items"]):
+        return False
+    _write({**data, "items": kept})
+    return True
