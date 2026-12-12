@@ -31,6 +31,8 @@ uv run --locked pytest -q           # the CI's command
 | POST | `/items/<id>/edit` | Saves `title` and `url`, validated as when adding; status and date added are unchanged. 303 to the item's page. On invalid input: 400, the edit page again with the error message and the values entered, nothing saved; 404 on an unknown item |
 | POST | `/items/<id>/status` | Sets `status` from the form. 303 to the item's page; 400 on an unknown status; 404 on an unknown item |
 | POST | `/items/<id>/delete` | Deletes the item. 303 to `/`; 404 page on an unknown item. An id is never given twice, a deleted one included |
+| GET | `/api/items` | All items as a JSON array in id order: `id`, `title`, `url` (`null` if none), `status`, `added` (`YYYY-MM-DD`). Titles as entered, not HTML-escaped. `application/json; charset=utf-8` |
+| GET | `/api/items/<id>` | One item as a JSON object; 404 with `{"error": "not found"}` (same content type) if unknown |
 | GET | `/static/style.css` | The stylesheet |
 | GET | `/healthz` | `{"status": "ok", "version": "<version>"}` as JSON |
 
