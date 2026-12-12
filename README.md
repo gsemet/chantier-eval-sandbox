@@ -33,7 +33,8 @@ uv run --locked pytest -q           # the CI's command
 | POST | `/items/<id>/delete` | Deletes the item. 303 to `/`; 404 page on an unknown item. An id is never given twice, a deleted one included |
 | GET | `/api/items` | All items as a JSON array in id order: `id`, `title`, `url` (`null` if none), `status`, `added` (`YYYY-MM-DD`). Titles as entered, not HTML-escaped. `application/json; charset=utf-8` |
 | GET | `/api/items/<id>` | One item as a JSON object; 404 with `{"error": "not found"}` (same content type) if unknown |
-| GET | `/stats` | The statistics page: a table of the counts of items to read, reading, done, and the total (zeros on an empty shelf) || GET | `/static/style.css` | The stylesheet |
+| GET | `/stats` | The statistics page: a table of the counts of items to read, reading, done, and the total (zeros on an empty shelf) |
+| GET | `/static/style.css` | The stylesheet |
 | GET | `/healthz` | `{"status": "ok", "version": "<version>"}` as JSON |
 
 Any other path gets the 404 page. A known path with the wrong method gets 405.
