@@ -1,4 +1,5 @@
 import json
+import re
 
 from shelf import __version__, store
 
@@ -85,6 +86,39 @@ def test_the_stylesheet(client):
     response = client.get("/static/style.css")
     assert response.status == 200
     assert response.headers["content-type"].startswith("text/css")
+
+
+def _stats_rows(page):
+    return re.findall(r"<tr><th>(.*?)</th><td>(.*?)</td></tr>", page)
+
+
+def test_the_stats_page_counts_by_status(client):
+    client.post("/items", {"title": "A"})
+    client.post("/items", {"title": "B"})
+    client.post("/items", {"title": "C"})
+    client.post("/items/2/status", {"status": "reading"})
+    client.post("/items/3/status", {"status": "done"})
+    response = client.get("/stats")
+    assert response.status == 200
+    assert "<h1>Statistics</h1>" in response.text
+    assert '<table class="stats">' in response.text
+    assert _stats_rows(response.text) == [("To read", "1"), ("Reading", "1"), ("Done", "1"), ("Total", "3")]
+    assert __version__ in response.text  # the footer
+
+
+def test_the_stats_page_of_an_empty_shelf_shows_zeros(client):
+    rows = _stats_rows(client.get("/stats").text)
+    assert rows == [("To read", "0"), ("Reading", "0"), ("Done", "0"), ("Total", "0")]
+
+
+def test_every_page_links_to_the_stats(client):
+    client.post("/items", {"title": "Dune"})
+    for path in ("/", "/items/1", "/stats", "/nope"):
+        assert '<a href="/stats">Statistics</a>' in client.get(path).text
+
+
+def test_posting_to_the_stats_gets_405(client):
+    assert client.post("/stats", {}).status == 405
 
 
 def test_healthz(client):
