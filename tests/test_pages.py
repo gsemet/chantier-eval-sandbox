@@ -164,7 +164,8 @@ def test_the_filters_nav_marks_only_the_current_link(client):
     for path, current in (("/", ""), ("/?status=to-read", "to-read"), ("/?status=reading", "reading"),
                           ("/?status=done", "done")):
         page = client.get(path).text
-        nav = page[page.index('<nav class="filters">'):page.index("</nav>")]
+        start = page.index('<nav class="filters">')
+        nav = page[start:page.index("</nav>", start)]
         assert page.index('<nav class="filters">') < page.index("<ul")
         assert nav.count("aria-current") == 1
         positions = []
