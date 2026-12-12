@@ -7,10 +7,11 @@ from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from shelf import __version__, store, views
+from shelf import __version__, api, store, views
 from shelf.models import STATUSES, validate_new
 
 STATIC = Path(__file__).parent / "static"
+API_ITEM = re.compile(r"^/api/items/(\d+)$")
 ITEM = re.compile(r"^/items/(\d+)$")
 ITEM_EDIT = re.compile(r"^/items/(\d+)/edit$")
 ITEM_STATUS = re.compile(r"^/items/(\d+)/status$")
@@ -58,6 +59,20 @@ def app(environ, start_response):
             return _respond(start_response, 400, views.error(400, f"Unknown status: {status}"))
         items = [i for i in store.load() if i["status"] == status] if status else store.load()
         return _respond(start_response, 200, views.index(items, current=status))
+
+    if path == "/api/items":
+        if method != "GET":
+            return _error(start_response, 405, [("Allow", "GET")])
+        return _respond(start_response, 200, api.items(store.load()), api.JSON)
+
+    match = API_ITEM.match(path)
+    if match:
+        if method != "GET":
+            return _error(start_response, 405, [("Allow", "GET")])
+        entry = store.get(int(match.group(1)))
+        if entry is None:
+            return _respond(start_response, 404, api.not_found(), api.JSON)
+        return _respond(start_response, 200, api.one(entry), api.JSON)
 
     if path == "/items":
         if method != "POST":
