@@ -24,7 +24,7 @@ uv run --locked pytest -q           # the CI's command
 
 | Method | Path | Does |
 | --- | --- | --- |
-| GET | `/` | The list of items (title linked to its page, status, date added) and the add form |
+| GET | `/` | The list of items (title linked to its page, status, date added) and the add form. Query parameter `status` (`to-read`, `reading` or `done`; absent or empty: all) keeps only the items with that status; any other value gets 400 with `Unknown status: <value>`. A `nav.filters` above the list links `All`, `To read`, `Reading` and `Done`; a filter with no match shows `No items with this status.` |
 | POST | `/items` | Adds an item from the form (`title`, `url`). On success: 303 to `/`. On invalid input: 400, the list page again with the error message and the values entered |
 | GET | `/items/<id>` | The item's page; 404 page if unknown |
 | GET | `/items/<id>/edit` | The edit form (`title`, `url`) filled with the item's current values; 404 page if unknown |

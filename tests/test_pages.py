@@ -91,3 +91,61 @@ def test_healthz(client):
     response = client.get("/healthz")
     assert response.status == 200
     assert json.loads(response.text) == {"status": "ok", "version": __version__}
+
+
+def _three(client):
+    for title in ("Dune", "Emma", "Ulysses"):
+        client.post("/items", {"title": title})
+    client.post("/items/2/status", {"status": "reading"})
+    client.post("/items/3/status", {"status": "done"})
+
+
+def test_the_status_filter_keeps_only_matching_items(client):
+    _three(client)
+    for status, kept in (("to-read", "Dune"), ("reading", "Emma"), ("done", "Ulysses")):
+        response = client.get(f"/?status={status}")
+        page = response.text
+        assert response.status == 200
+        assert kept in page
+        assert not any(o in page for o in ("Dune", "Emma", "Ulysses") if o != kept)
+
+
+def test_no_or_empty_status_shows_everything(client):
+    _three(client)
+    for path in ("/", "/?status="):
+        page = client.get(path).text
+        assert all(t in page for t in ("Dune", "Emma", "Ulysses"))
+
+
+def test_an_unknown_status_gets_400_with_the_escaped_value(client):
+    response = client.get("/?status=<b>x</b>")
+    assert response.status == 400
+    assert "Unknown status: &lt;b&gt;x&lt;/b&gt;" in response.text
+    assert "<b>x" not in response.text
+
+
+def test_the_filters_nav_marks_only_the_current_link(client):
+    expected = [("All", "/", ""), ("To read", "/?status=to-read", "to-read"),
+                ("Reading", "/?status=reading", "reading"), ("Done", "/?status=done", "done")]
+    for path, current in (("/", ""), ("/?status=to-read", "to-read"), ("/?status=reading", "reading"),
+                          ("/?status=done", "done")):
+        page = client.get(path).text
+        nav = page[page.index('<nav class="filters">'):page.index("</nav>")]
+        assert page.index('<nav class="filters">') < page.index("<ul")
+        assert nav.count("aria-current") == 1
+        positions = []
+        for label, href, value in expected:
+            link = f'<a href="{href}"' + (' aria-current="page"' if value == current else "") + f">{label}</a>"
+            assert link in nav
+            positions.append(nav.index(link))
+        assert positions == sorted(positions)
+
+
+def test_a_filter_that_matches_nothing_says_so(client):
+    client.post("/items", {"title": "Dune"})
+    page = client.get("/?status=done").text
+    assert "No items with this status." in page and "Dune" not in page
+
+
+def test_the_filtered_index_only_answers_get(client):
+    assert client.post("/?status=done", {}).status == 405
