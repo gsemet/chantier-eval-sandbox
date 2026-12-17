@@ -25,6 +25,7 @@ uv run --locked pytest -q           # the CI's command
 | Method | Path | Does |
 | --- | --- | --- |
 | GET | `/` | The list of items (title linked to its page, status, date added) and the add form. Query `status` (`to-read`, `reading` or `done`) keeps only the items with that status; absent or empty: all; any other value: 400 `Unknown status: <value>`. A `filters` nav above the list links All / To read / Reading / Done |
+| GET | `/stats` | The statistics page: a `table.stats` with the count of items per status (To read, Reading, Done) and the Total. Every page links to it from the header nav |
 | POST | `/items` | Adds an item from the form (`title`, `url`). On success: 303 to `/`. On invalid input: 400, the list page again with the error message and the values entered |
 | GET | `/items/<id>` | The item's page; 404 page if unknown |
 | GET | `/items/<id>/edit` | The edit form (`title`, `url`) filled with the item's current values; 404 page if unknown |
