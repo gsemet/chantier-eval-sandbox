@@ -7,7 +7,7 @@ from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from shelf import __version__, store, views
+from shelf import __version__, api, store, views
 from shelf.models import STATUSES, validate_item
 
 STATIC = Path(__file__).parent / "static"
@@ -69,6 +69,10 @@ def app(environ, start_response):
             return _respond(start_response, 400, views.index(store.load(), problem, values))
         store.add(values["title"], values["url"])
         return _redirect(start_response, "/")
+
+    if api.matches(path):
+        code, body, headers = api.handle(method, path)
+        return _respond(start_response, code, body, api.JSON, headers)
 
     match = ITEM.match(path)
     if match:
