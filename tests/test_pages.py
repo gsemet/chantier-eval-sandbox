@@ -150,3 +150,47 @@ def test_healthz(client):
     response = client.get("/healthz")
     assert response.status == 200
     assert json.loads(response.text) == {"status": "ok", "version": __version__}
+
+
+def test_the_stats_page_lists_four_rows_in_order(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert "<h1>Statistics</h1>" in response.text
+    assert '<table class="stats">' in response.text
+    labels = ["To read", "Reading", "Done", "Total"]
+    positions = [response.text.index(f"<th>{label}</th>") for label in labels]
+    assert positions == sorted(positions)
+    assert response.text.count("<th>") == 4
+
+
+def test_the_stats_of_an_empty_shelf_are_zeros(client):
+    text = client.get("/stats").text
+    for label in ("To read", "Reading", "Done", "Total"):
+        assert f"<tr><th>{label}</th><td>0</td></tr>" in text
+
+
+def test_the_stats_count_items_per_status(client):
+    for title in ("A", "B", "C", "D"):
+        client.post("/items", {"title": title, "url": ""})
+    client.post("/items/2/status", {"status": "reading"})
+    client.post("/items/3/status", {"status": "done"})
+    client.post("/items/4/status", {"status": "done"})
+    text = client.get("/stats").text
+    assert "<tr><th>To read</th><td>1</td></tr>" in text
+    assert "<tr><th>Reading</th><td>1</td></tr>" in text
+    assert "<tr><th>Done</th><td>2</td></tr>" in text
+    assert "<tr><th>Total</th><td>4</td></tr>" in text
+
+
+def test_every_page_links_to_the_stats(client):
+    assert '<a href="/stats">Statistics</a>' in client.get("/").text
+
+
+def test_posting_to_stats_gets_405(client):
+    response = client.post("/stats", {})
+    assert response.status == 405
+    assert response.headers["allow"] == "GET"
+
+
+def test_the_stats_page_shows_the_version_in_the_footer(client):
+    assert f"<footer>shelf {__version__}</footer>" in client.get("/stats").text
