@@ -50,7 +50,13 @@ def app(environ, start_response):
     if path == "/":
         if method != "GET":
             return _error(start_response, 405, [("Allow", "GET")])
-        return _respond(start_response, 200, views.index(store.load()))
+        wanted = parse_qs(environ.get("QUERY_STRING") or "", keep_blank_values=True).get("status", [""])[0]
+        items = store.load()
+        if wanted:
+            if wanted not in STATUSES:
+                return _respond(start_response, 400, views.error(400, f"Unknown status: {wanted}"))
+            items = [i for i in items if i["status"] == wanted]
+        return _respond(start_response, 200, views.index(items, current=wanted))
 
     if path == "/items":
         if method != "POST":

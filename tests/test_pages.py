@@ -73,12 +73,70 @@ def test_unknown_paths_get_404_and_wrong_methods_get_405(client):
     assert client.get("/nope").status == 404
     assert client.get("/items").status == 405
     assert client.post("/", {}).status == 405
+    assert client.post("/?status=done", {}).status == 405
     assert client.get("/items/1/status").status == 405
     assert client.post("/healthz", {}).status == 405
 
 
 def test_a_query_string_is_not_part_of_the_path(client):
     assert client.get("/?status=done").status == 200
+
+
+def _three(client):
+    for title in ("Dune", "Emma", "Ulysses"):
+        client.post("/items", {"title": title})
+    client.post("/items/2/status", {"status": "reading"})
+    client.post("/items/3/status", {"status": "done"})
+
+
+def test_each_status_filter_keeps_only_its_items(client):
+    _three(client)
+    for status, kept, dropped in (("to-read", "Dune", "Emma"), ("reading", "Emma", "Ulysses"), ("done", "Ulysses", "Dune")):
+        page = client.get(f"/?status={status}").text
+        assert client.get(f"/?status={status}").status == 200
+        assert kept in page and dropped not in page
+
+
+def test_an_absent_or_empty_status_shows_all(client):
+    _three(client)
+    for path in ("/", "/?status="):
+        page = client.get(path).text
+        assert all(t in page for t in ("Dune", "Emma", "Ulysses"))
+
+
+def test_an_unknown_status_gets_400_and_is_escaped(client):
+    response = client.get("/?status=<b>x</b>")
+    assert response.status == 400
+    assert "Unknown status: &lt;b&gt;x&lt;/b&gt;" in response.text
+    assert "<b>" not in response.text
+    assert client.get("/?status=lost").status == 400
+
+
+def test_the_filters_nav_order_and_current_link(client):
+    expected = (("", "All", "/"), ("to-read", "To read", "/?status=to-read"),
+                ("reading", "Reading", "/?status=reading"), ("done", "Done", "/?status=done"))
+    for current, label, _ in expected:
+        page = client.get(f"/?status={current}" if current else "/").text
+        nav = page.split('<nav class="filters">')[1].split("</nav>")[0]
+        links = [f'<a href="{href}"' for _, _, href in expected]
+        positions = [nav.index(link) for link in links]
+        assert positions == sorted(positions)
+        assert nav.count("aria-current") == 1
+        assert f'aria-current="page">{label}</a>' in nav
+
+
+def test_a_filter_matching_nothing_shows_the_message(client):
+    client.post("/items", {"title": "Dune"})
+    page = client.get("/?status=done").text
+    assert "No items with this status." in page
+    assert "Dune" not in page
+
+
+def test_the_invalid_form_page_still_has_the_nav(client):
+    response = client.post("/items", {"title": ""})
+    assert response.status == 400
+    assert '<nav class="filters">' in response.text
+    assert response.text.count("aria-current") == 1
 
 
 def test_the_stylesheet(client):
