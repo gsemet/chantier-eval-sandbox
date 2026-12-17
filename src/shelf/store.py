@@ -70,3 +70,14 @@ def delete(item_id: int) -> bool:
         return False
     _write(kept, next_id)
     return True
+
+
+def update(item_id: int, title: str, url: str) -> dict | None:
+    items, next_id = _read()
+    item = next((i for i in items if i["id"] == item_id), None)
+    if item is None:
+        return None
+    item["title"] = title
+    item["url"] = url
+    _write(items, next_id)
+    return item
