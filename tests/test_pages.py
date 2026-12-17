@@ -75,6 +75,7 @@ def test_unknown_paths_get_404_and_wrong_methods_get_405(client):
     assert client.post("/", {}).status == 405
     assert client.post("/?status=done", {}).status == 405
     assert client.get("/items/1/status").status == 405
+    assert client.get("/items/1/delete").status == 405
     assert client.post("/healthz", {}).status == 405
 
 
