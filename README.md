@@ -28,6 +28,7 @@ uv run --locked pytest -q           # the CI's command
 | POST | `/items` | Adds an item from the form (`title`, `url`). On success: 303 to `/`. On invalid input: 400, the list page again with the error message and the values entered |
 | GET | `/items/<id>` | The item's page; 404 page if unknown |
 | POST | `/items/<id>/status` | Sets `status` from the form. 303 to the item's page; 400 on an unknown status; 404 on an unknown item |
+| POST | `/items/<id>/delete` | Deletes the item. 303 to `/`; 404 page on an unknown item |
 | GET | `/static/style.css` | The stylesheet |
 | GET | `/healthz` | `{"status": "ok", "version": "<version>"}` as JSON |
 
@@ -40,3 +41,5 @@ The items live in a JSON file: the path in the `SHELF_DATA` environment variable
 
 An item has an `id`, a `title` (1 to 200 characters), an optional `url` (starting with `http://`
 or `https://`), a `status` (`to-read`, `reading` or `done`) and the date it was `added`.
+
+An id is never given twice: the file also keeps the `next_id` (`{"next_id": n, "items": [...]}`), so an item added after a delete gets a new id. A file that is a bare list of items (the older format) still loads.

@@ -18,7 +18,7 @@ def test_add_numbers_items_from_one_and_defaults_the_status():
 
 def test_items_survive_a_reload_and_the_save_leaves_no_temporary_file(shelf_data):
     store.add("Kept")
-    assert json.loads(shelf_data.read_text(encoding="utf-8"))[0]["title"] == "Kept"
+    assert json.loads(shelf_data.read_text(encoding="utf-8"))["items"][0]["title"] == "Kept"
     assert [p.name for p in shelf_data.parent.iterdir()] == ["shelf.json"]
 
 
