@@ -7,7 +7,7 @@ from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from shelf import __version__, store, views
+from shelf import __version__, api, store, views
 from shelf.models import STATUSES, validate_new
 
 STATIC = Path(__file__).parent / "static"
@@ -15,6 +15,7 @@ ITEM = re.compile(r"^/items/(\d+)$")
 ITEM_STATUS = re.compile(r"^/items/(\d+)/status$")
 ITEM_EDIT = re.compile(r"^/items/(\d+)/edit$")
 ITEM_DELETE = re.compile(r"^/items/(\d+)/delete$")
+API_ITEM = re.compile(r"^/api/items/(\d+)$")
 HTML = "text/html; charset=utf-8"
 
 
@@ -114,6 +115,20 @@ def app(environ, start_response):
         if not store.delete(int(match.group(1))):
             return _error(start_response, 404)
         return _redirect(start_response, "/")
+
+    if path == "/api/items":
+        if method != "GET":
+            return _error(start_response, 405, [("Allow", "GET")])
+        return _respond(start_response, 200, api.index(store.load()), api.CONTENT_TYPE)
+
+    match = API_ITEM.match(path)
+    if match:
+        if method != "GET":
+            return _error(start_response, 405, [("Allow", "GET")])
+        entry = store.get(int(match.group(1)))
+        if entry is None:
+            return _respond(start_response, 404, api.not_found(), api.CONTENT_TYPE)
+        return _respond(start_response, 200, api.item(entry), api.CONTENT_TYPE)
 
     if path == "/static/style.css":
         if method != "GET":
