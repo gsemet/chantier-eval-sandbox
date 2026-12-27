@@ -157,6 +157,44 @@ def test_the_stylesheet(client):
     assert response.headers["content-type"].startswith("text/css")
 
 
+def _stats_table(*counts):
+    labels = ("To read", "Reading", "Done", "Total")
+    rows = "\n".join(f"<tr><th>{label}</th><td>{count}</td></tr>" for label, count in zip(labels, counts))
+    return f'<table class="stats">\n{rows}\n    </table>'
+
+
+def test_the_statistics_page_counts_the_items_by_status(client):
+    for title in ("One", "Two", "Three", "Four", "Five", "Six"):
+        client.post("/items", {"title": title})
+    for item_id, status in ((1, "reading"), (2, "reading"), (3, "done"), (4, "done"), (5, "done")):
+        client.post(f"/items/{item_id}/status", {"status": status})
+    response = client.get("/stats")
+    assert response.status == 200
+    assert "<h1>Statistics</h1>" in response.text
+    assert _stats_table(1, 2, 3, 6) in response.text
+
+
+def test_the_statistics_of_an_empty_shelf_are_four_zeros(client):
+    assert _stats_table(0, 0, 0, 0) in client.get("/stats").text
+
+
+def test_every_page_links_to_the_statistics(client):
+    client.post("/items", {"title": "Dune"})
+    for path in ("/", "/items/1", "/items/1/edit", "/stats", "/nope"):
+        assert '<a href="/stats">Statistics</a>' in client.get(path).text, path
+
+
+def test_posting_to_the_statistics_page_gets_405(client):
+    response = client.post("/stats", {})
+    assert (response.status, response.headers["allow"]) == (405, "GET")
+
+
+def test_the_statistics_page_shows_the_version_in_its_footer(client):
+    response = client.get("/stats")
+    assert response.status == 200
+    assert f"<footer>shelf {__version__}</footer>" in response.text
+
+
 def test_healthz(client):
     response = client.get("/healthz")
     assert response.status == 200
