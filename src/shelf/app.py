@@ -22,13 +22,17 @@ def _phrase(code: int) -> str:
     return f"{code} {HTTPStatus(code).phrase}"
 
 
+def _fields(raw: str) -> dict:
+    return {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+
+
 def _form(environ) -> dict:
     try:
         length = int(environ.get("CONTENT_LENGTH") or 0)
     except ValueError:
         length = 0
     raw = environ["wsgi.input"].read(length).decode("utf-8") if length else ""
-    return {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+    return _fields(raw)
 
 
 def _respond(start_response, code: int, body: str | bytes, content_type: str = HTML, headers=()):
@@ -41,8 +45,8 @@ def _redirect(start_response, location: str):
     return _respond(start_response, 303, "", headers=[("Location", location)])
 
 
-def _error(start_response, code: int, headers=()):
-    return _respond(start_response, code, views.error(code, HTTPStatus(code).phrase), headers=headers)
+def _error(start_response, code: int, headers=(), message: str = ""):
+    return _respond(start_response, code, views.error(code, message or HTTPStatus(code).phrase), headers=headers)
 
 
 def app(environ, start_response):
@@ -52,7 +56,11 @@ def app(environ, start_response):
     if path == "/":
         if method != "GET":
             return _error(start_response, 405, [("Allow", "GET")])
-        return _respond(start_response, 200, views.index(store.load()))
+        status = _fields(environ.get("QUERY_STRING", "")).get("status", "")
+        if status and status not in STATUSES:
+            return _error(start_response, 400, message=f"Unknown status: {status}")
+        items = [i for i in store.load() if not status or i["status"] == status]
+        return _respond(start_response, 200, views.index(items, status=status))
 
     if path == "/items":
         if method != "POST":
