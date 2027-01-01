@@ -14,6 +14,7 @@ STATIC = Path(__file__).parent / "static"
 ITEM = re.compile(r"^/items/(\d+)$")
 ITEM_STATUS = re.compile(r"^/items/(\d+)/status$")
 ITEM_EDIT = re.compile(r"^/items/(\d+)/edit$")
+ITEM_DELETE = re.compile(r"^/items/(\d+)/delete$")
 HTML = "text/html; charset=utf-8"
 
 
@@ -101,6 +102,14 @@ def app(environ, start_response):
             return _respond(start_response, 400, views.edit(item_id, form, problem))
         store.update(item_id, values["title"], values["url"])
         return _redirect(start_response, f"/items/{item_id}")
+
+    match = ITEM_DELETE.match(path)
+    if match:
+        if method != "POST":
+            return _error(start_response, 405, [("Allow", "POST")])
+        if not store.remove(int(match.group(1))):
+            return _error(start_response, 404)
+        return _redirect(start_response, "/")
 
     if path == "/static/style.css":
         if method != "GET":

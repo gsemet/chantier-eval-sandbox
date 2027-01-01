@@ -30,6 +30,7 @@ uv run --locked pytest -q           # the CI's command
 | POST | `/items/<id>/status` | Sets `status` from the form. 303 to the item's page; 400 on an unknown status; 404 on an unknown item |
 | GET | `/items/<id>/edit` | The edit form, holding the item's title and link; 404 page if unknown |
 | POST | `/items/<id>/edit` | Saves `title` and `url` from the form, validated as when adding; status and date added stay. On success: 303 to the item's page. On invalid input: 400, the edit page again with the error message and the values entered; 404 on an unknown item |
+| POST | `/items/<id>/delete` | Removes the item. 303 to `/`; 404 page on an unknown item |
 | GET | `/static/style.css` | The stylesheet |
 | GET | `/healthz` | `{"status": "ok", "version": "<version>"}` as JSON |
 
@@ -38,7 +39,8 @@ Any other path gets the 404 page. A known path with the wrong method gets 405.
 ## Data
 
 The items live in a JSON file: the path in the `SHELF_DATA` environment variable, else
-`shelf.json` in the current folder. A missing file is an empty shelf.
+`shelf.json` in the current folder. A missing file is an empty shelf. The file also keeps the next
+id, so the id of a deleted item is never given again.
 
 An item has an `id`, a `title` (1 to 200 characters), an optional `url` (starting with `http://`
 or `https://`), a `status` (`to-read`, `reading` or `done`) and the date it was `added`.
